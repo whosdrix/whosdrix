@@ -1,6 +1,7 @@
 """Draws the profile images:
   assets/header.svg  pixel "drix." + a short terminal session (types once, then rests)
-  assets/stack.svg   languages and tools, how often they get used
+  (assets/top.svg, the language meters, is kept as drawn by the drix.sys v1 script:
+   see branch backup/drix-sys-v1, assets/_build.py, top())
 Run from the repo root:  python3 assets/_build.py
 (assets/activity.svg is drawn by assets/_activity.py.)
 
@@ -21,11 +22,6 @@ SESSION = [  # (command, [output lines])
     ("cat work.txt", ["websites for clients, front to back.",
                       "small tools when something annoys me."]),
     ("ls ~/public", ["nothing yet. most of it is client work."]),
-]
-STACK = [  # (name, "daily" | "sometimes")
-    ("typescript", "daily"), ("next.js", "daily"), ("tailwind", "daily"), ("node", "daily"),
-    ("postgres", "daily"), ("cloudflare", "daily"), ("vercel", "daily"),
-    ("java", "sometimes"), ("python", "sometimes"), ("mongodb", "sometimes"),
 ]
 # ─────────────────────────────────────────────────────────────
 
@@ -110,34 +106,6 @@ def header():
     return frame(H, body, css)
 
 
-def stack():
-    rows = (len(STACK) + 1) // 2
-    lh, top = 26, 40
-    H = top + rows * lh + 12
-    nticks = 26
-    slot = 6
-    parts = [f'<text x="24" y="26" class="f">// what i use, and how often</text>']
-    for i, (name, freq) in enumerate(STACK):
-        col, row = divmod(i, rows)
-        x0 = 24 + col * 404
-        y = top + row * lh + 12
-        lab_w = 11 * CW
-        bx = x0 + lab_w + 10
-        filled = nticks if freq == "daily" else 8
-        on = "".join(f'<rect x="{bx + k * slot}" y="{y - 11}" width="3" height="13"/>' for k in range(filled))
-        off = "".join(f'<rect x="{bx + k * slot}" y="{y - 11}" width="3" height="13"/>' for k in range(filled, nticks))
-        d = .2 + i * .06
-        parts.append(
-            f'<text x="{x0 + lab_w}" y="{y}" class="w" text-anchor="end">{esc(name)}</text>'
-            f'<g fill="{FAINT}" opacity=".35">{off}</g>'
-            f'<g fill="{GREEN}" class="bar" style="animation-delay:{d:.2f}s">{on}</g>'
-            f'<text x="{bx + nticks * slot + 10}" y="{y}" class="{"g" if freq == "daily" else "d"}">{freq}</text>')
-    css = (".bar { transform-box: fill-box; transform-origin: left center; animation: grow .7s steps(10) both; }"
-           " @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }")
-    return frame(H, "".join(parts), css)
-
-
 if __name__ == "__main__":
     (OUT / "header.svg").write_text(header())
-    (OUT / "stack.svg").write_text(stack())
-    print("wrote header.svg, stack.svg")
+    print("wrote header.svg")
