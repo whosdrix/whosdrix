@@ -1,48 +1,25 @@
-<div align="center">
-
-<img src="./assets/header.svg" width="100%" alt="drix. martin, czech republic, builds things for the web" />
-
-<a href="https://github.com/whosdrix">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=19&duration=2400&pause=1100&color=FF0055&center=true&vCenter=true&width=640&height=46&lines=hi%2C+i'm+drix.;frontend%2C+the+fast+kind.;pixels+pushed+with+care.;probably+shipping+something+right+now." alt="hi, i'm drix." />
-</a>
-
-</div>
-
-<img src="./assets/terminal.svg" width="100%" alt="$ whoami: martin, aka drix. czech republic. websites for a living, small tools when something annoys me." />
-
-<br/>
-
-<img src="./assets/title-projects.svg" width="100%" alt="01 stuff i've put out" />
-
 <!--
-  when a project goes public, swap the slot image for a line like:
-  **[name](https://github.com/whosdrix/name)** &nbsp;·&nbsp; what it does, in plain words &nbsp;·&nbsp; `stack`
+  drix.sys: this profile is a little machine. it boots, then shows its process monitor.
+  every image is hand-made SVG built by assets/_build.py (no external services).
+  the load history is redrawn daily by .github/workflows/activity.yml.
 -->
 
-<img src="./assets/slot.svg" width="100%" alt="slot 01 reserved: public projects land here as they ship" />
+<img src="./assets/boot.svg" width="100%" alt="drix.sys boots. martin, aka drix, czech republic, builds things for the web. boot log: frontend.service started, the fast kind. css: argument still in progress." />
+
+<img src="./assets/top.svg" width="100%" alt="process monitor meters. daily: typescript, next.js, tailwind, node, postgres, cloudflare, vercel. low priority: java, python, mongodb." />
+
+<img src="./assets/procs.svg" width="100%" alt="running: client websites, small tools when something annoys me, and an ongoing argument with css." />
+
+<!--
+  public projects: one row each. add the project to PROJECTS in assets/_build.py,
+  run `python3 assets/_build.py`, and paste the line it prints here.
+-->
+<a href="https://github.com/whosdrix"><img src="./assets/proc/slot-01.svg" width="100%" alt="[reserved] slot-01: public projects land here as they ship" /></a>
 
 <br/>
 
-<img src="./assets/title-stack.svg" width="100%" alt="02 what i reach for" />
+<img src="./assets/activity.svg" width="100%" alt="load history: contributions over the last 30 days" />
 
-<img src="./assets/stack.svg" width="100%" alt="daily: TypeScript, Next.js, Tailwind, Node, Postgres, Cloudflare, Vercel. sometimes: Java, Python, MongoDB" />
-
-<br/>
-
-<img src="./assets/title-lately.svg" width="100%" alt="03 lately" />
-
-<img src="./assets/activity.svg" width="100%" alt="contribution activity, last 30 days" />
-
-<br/>
-
-<img src="./assets/title-contact.svg" width="100%" alt="04 find me" />
-
-<p align="center">
-  <a href="https://instagram.com/whosdrix"><b>instagram</b></a> &nbsp;/&nbsp;
-  <a href="https://discord.gg/quRYpJtMgY"><b>discord</b></a> &nbsp;/&nbsp;
-  <a href="mailto:drixikk@gmail.com"><b>drixikk@gmail.com</b></a>
-  <br/><br/>
-  <sub>if something here saved you an hour, a ⭐ is a nice way to say so.</sub>
+<p>
+<a href="https://instagram.com/whosdrix"><img src="./assets/fkey-f1.svg" height="24" alt="F1 instagram" /></a><a href="https://discord.gg/quRYpJtMgY"><img src="./assets/fkey-f2.svg" height="24" alt="F2 discord" /></a><a href="mailto:drixikk@gmail.com"><img src="./assets/fkey-f3.svg" height="24" alt="F3 mail" /></a><a href="https://github.com/whosdrix?tab=repositories"><img src="./assets/fkey-f5.svg" height="24" alt="F5 star something" /></a><img src="./assets/fkey-f10.svg" height="24" alt="F10 quit (you can't)" />
 </p>
-
-<img src="./assets/footer.svg" width="100%" alt="" />

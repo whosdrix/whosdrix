@@ -1,265 +1,340 @@
-"""Generates the animated SVGs for github.com/whosdrix's profile README.
-Run:  python3 build_assets.py <repo_dir>
-Everything is hand-rolled SVG + CSS keyframes, no external services."""
-import sys, pathlib, html
+"""Builds the SVGs for github.com/whosdrix's profile README.
 
-OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".") / "assets"
-OUT.mkdir(parents=True, exist_ok=True)
+Theme: the profile is a machine called drix.sys. It boots, then you're
+looking at its process monitor. Everything is hand-rolled SVG + CSS
+keyframes: no external services, no web fonts, no JS.
 
-PINK, GREY, WHITE, BG = "#ff0055", "#8b8b95", "#f4f4f5", "#09090b"
-MONO = 'ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace'
-REDUCED = "@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }"
-W = 830  # roughly GitHub's README column width on desktop
+Run from the repo root:   python3 assets/_build.py
+To feature a project, add it to PROJECTS below, rebuild, and add the
+row to README.md (the build prints the exact snippet).
+(assets/activity.svg is drawn separately by assets/_activity.py.)
+"""
+import html, pathlib, random
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets"
+(OUT / "proc").mkdir(parents=True, exist_ok=True)
+
+# ── palette: classic htop on a phosphor screen, with drix pink as the accent
+BG, PANEL, EDGE = "#050806", "#070b08", "#16231a"
+GREEN, CYAN, AMBER, RED, BLUE = "#5cff8a", "#3fd7e0", "#ffb547", "#ff5c5c", "#6b8cff"
+WHITE, DIM, FAINT, PINK = "#e8fff0", "#7d9a86", "#3b4f41", "#ff0055"
+MONO = 'ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace'
+W = 830
+CW = 7.8   # monospace advance at 13px, used for column maths
+
+# ── what the machine "runs" ─────────────────────────────────────
+DAILY = [("ts", 92), ("next", 88), ("tailwind", 81), ("node", 74),
+         ("postgres", 58), ("cloudflare", 52), ("vercel", 63)]
+NICE = "java python mongodb"            # shown as low-priority work
+UPTIME = "since 2023"
+TASKS = "38 repos, 36 private"
+
+JOBS = [  # pid, pri, ni, state, cpu, mem, time, command, comment
+    (1, 20, 0, "R", 97.3, 41.2, "∞", "next build --client-sites", "websites for a living"),
+    (7, 20, 0, "S", 14.8, 3.1, "212:07", "node ./tools --when-annoyed", "small tools when something annoys me"),
+    (404, 39, 19, "D", 0.4, 0.2, "88:13", "css --argue", "currently losing"),
+]
+
+# Public projects. Each gets its own row image so the README can link it.
+# name: shown as the command; url: where the row links; desc: one plain line;
+# stack: short, comma separated. state "R" = live, "D" = waiting.
+PROJECTS = [
+    {"slug": "slot-01", "name": "[reserved] slot-01", "url": "https://github.com/whosdrix",
+     "desc": "public projects land here as they ship", "stack": "", "state": "D"},
+]
 
 
 def esc(s):
-    return html.escape(s, quote=False)
+    return html.escape(str(s), quote=False)
 
 
-# ───────────────────────── terminal ─────────────────────────
-def terminal():
-    CYCLE = 22.0          # seconds per loop
-    CH = 9.1              # approx monospace char width at 15px
-    LH = 27
-    x0, y = 28, 78
-    # (kind, text, start_s, end_s)  cmd = typed, out = appears
-    script = [
-        ("cmd", "whoami", 0.6, 1.3),
-        ("out", "martin, aka drix. czech republic.", 1.7, None),
-        ("cmd", "cat now.txt", 3.0, 4.0),
-        ("out", "> websites for a living", 4.4, None),
-        ("out", "> small tools when something annoys me", 4.8, None),
-        ("out", "> currently losing an argument with css", 5.2, None),
-        ("cmd", "ls ./projects --public", 7.0, 8.6),
-        ("load", "", 9.0, None),
-        ("out", "a few things are cooking. check back.", 11.0, None),
-        ("cmd", "git push --force", 12.8, 14.2),
-        ("err", "nope. not on a friday.", 14.8, None),
+def style(extra=""):
+    return f"""<style>
+    text {{ font-family: {MONO}; font-size: 13px; white-space: pre; }}
+    .w {{ fill: {WHITE}; }} .d {{ fill: {DIM}; }} .f {{ fill: {FAINT}; }}
+    .g {{ fill: {GREEN}; }} .c {{ fill: {CYAN}; }} .a {{ fill: {AMBER}; }}
+    .r {{ fill: {RED}; }} .b {{ fill: {BLUE}; }} .p {{ fill: {PINK}; }}
+    .bd {{ font-weight: 700; }}
+    {extra}
+    @media (prefers-reduced-motion: reduce) {{ * {{ animation: none !important; opacity: 1 !important; }} }}
+  </style>"""
+
+
+def crt_defs(w, h, rx=10):
+    return f"""<defs>
+    <pattern id="scan" width="4" height="3" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#000" fill-opacity=".28"/>
+    </pattern>
+    <radialGradient id="vig" cx=".5" cy=".45" r=".75">
+      <stop offset=".6" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".55"/>
+    </radialGradient>
+    <filter id="glow" x="-10%" y="-30%" width="120%" height="160%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="frame"><rect width="{w}" height="{h}" rx="{rx}"/></clipPath>
+  </defs>"""
+
+
+def crt_overlay(w, h, rx=10):
+    return (f'<rect width="{w}" height="{h}" fill="url(#scan)"/>'
+            f'<rect width="{w}" height="{h}" fill="url(#vig)"/>'
+            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="{rx}" fill="none" stroke="{EDGE}"/>')
+
+
+def svg(w, h, body, extra_css="", rx=10):
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+  {crt_defs(w, h, rx)}
+  {style(extra_css)}
+  <g clip-path="url(#frame)">
+    <rect width="{w}" height="{h}" fill="{PANEL}"/>
+    {body}
+    {crt_overlay(w, h, rx)}
+  </g>
+</svg>
+"""
+
+
+# ───────────────────────── boot ─────────────────────────
+GLYPHS = {
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+}
+
+
+def boot():
+    H = 252
+    rnd = random.Random(7)
+    cell, gap = 12, 2
+    ox, oy = 34, 58
+
+    # pixel logo "DRIX." – pixels land in a sweep, left to right
+    px = []
+    col = 0
+    for ch in "DRIX":
+        for r, row in enumerate(GLYPHS[ch]):
+            for c, bit in enumerate(row):
+                if bit == "1":
+                    x, y = ox + (col + c) * cell, oy + r * cell
+                    delay = .15 + (col + c) * .035 + rnd.random() * .25
+                    px.append(f'<rect x="{x}" y="{y}" width="{cell - gap}" height="{cell - gap}" '
+                              f'style="animation-delay:{delay:.2f}s"/>')
+        col += 6
+    dot_x = ox + (col - 0) * cell
+    logo = "".join(px)
+    dot = (f'<rect x="{dot_x}" y="{oy + 6 * cell}" width="{cell - gap}" height="{cell - gap}" '
+           f'class="dot" />')
+    logo_w = (col + 1) * cell
+
+    # boot log, right column
+    lx, ly, lh = 380, 50, 21
+    log = [
+        ("t", "[    0.000] ", "drix.sys 3.1-cz  (martin@cz)  tty1"),
+        ("ok", "[  OK  ] ", "Mounted /home/martin"),
+        ("ok", "[  OK  ] ", "Started frontend.service, the fast kind"),
+        ("ok", "[  OK  ] ", "Reached target pixels-pushed-with-care"),
+        ("ok", "[  OK  ] ", "Started tools@annoyance.service"),
+        ("wn", "[ WARN ] ", "css: argument still in progress"),
+        ("ok", "[  OK  ] ", "Listening on instagram, discord, mail"),
+        ("wt", "[  ..  ] ", "Starting public-projects.target"),
     ]
-    HOLD_END = 19.5
-    pct = lambda s: f"{s / CYCLE * 100:.2f}%"
-    end = pct(HOLD_END)
-    gone = pct(HOLD_END + 0.6)
+    lines, css = [], []
+    for i, (kind, tag, msg) in enumerate(log):
+        t = 1.1 + i * .32
+        tag_cls = {"t": "d", "ok": "g", "wn": "a", "wt": "c"}[kind]
+        blink = " bl" if kind == "wt" else ""
+        lines.append(
+            f'<g class="ln" style="animation-delay:{t:.2f}s">'
+            f'<text x="{lx}" y="{ly + i * lh}"><tspan class="{tag_cls} bd{blink}">{esc(tag)}</tspan>'
+            f'<tspan class="{"d" if kind == "t" else "w"}">{esc(msg)}</tspan></text></g>')
+    prompt_t = 1.1 + len(log) * .32 + .3
 
-    css, body = [], []
-    for i, (kind, text, t0, t1) in enumerate(script):
-        cls = f"l{i}"
-        # whole line: invisible until t0, visible until HOLD_END, fade, invisible
-        css.append(
-            f"@keyframes {cls} {{ 0%, {pct(t0 - 0.01)} {{ opacity: 0; }} {pct(t0)}, {end} {{ opacity: 1; }} {gone}, 100% {{ opacity: 0; }} }}"
-            f" .{cls} {{ animation: {cls} {CYCLE}s linear infinite; }}"
-        )
-        if kind == "cmd":
-            n = len(text)
-            wpx = n * CH + 14
-            css.append(
-                f"@keyframes t{i} {{ 0%, {pct(t0)} {{ transform: translateX(0); }} "
-                f"{pct(t1)}, 100% {{ transform: translateX({wpx:.0f}px); }} }}"
-                f" .t{i} {{ animation: t{i} {CYCLE}s steps(1000) infinite; }}"
-            )
-            # steps(1000) over whole cycle ~ smooth; fake per-char steps below
-            css[-1] = (
-                f"@keyframes t{i} {{ 0%, {pct(t0)} {{ transform: translateX(0); }} "
-                + " ".join(
-                    f"{pct(t0 + (t1 - t0) * k / n)} {{ transform: translateX({k * CH:.1f}px); }}"
-                    for k in range(1, n)
-                )
-                + f" {pct(t1)}, 100% {{ transform: translateX({wpx:.0f}px); }} }}"
-                f" .t{i} {{ animation: t{i} {CYCLE}s step-end infinite; }}"
-            )
-            nxt = next((sc[2] for sc in script[i + 1:]), HOLD_END)
-            css.append(
-                f"@keyframes cv{i} {{ 0%, {pct(t0 - 0.01)} {{ opacity: 0; }} {pct(t0)} {{ opacity: 1; }} "
-                f"{pct(t1 + 0.25)} {{ opacity: 1; }} {pct(t1 + 0.26)}, 100% {{ opacity: 0; }} }}"
-                f" .cv{i} {{ animation: cv{i} {CYCLE}s step-end infinite; }}"
-            )
-            tx = x0 + 18
-            body.append(
-                f'<g class="{cls}"><text x="{x0}" y="{y}" class="p">$</text>'
-                f'<text x="{tx}" y="{y}" class="c">{esc(text)}</text>'
-                f'<rect class="t{i}" x="{tx - 1}" y="{y - 16}" width="{wpx + 4:.0f}" height="22" fill="{BG}"/>'
-                f'<g class="cv{i}"><rect class="t{i}" x="{tx}" y="{y - 14}" width="9" height="18" fill="{PINK}"/></g></g>'
-            )
-        elif kind == "load":
-            body.append(
-                f'<g class="{cls}"><text x="{x0}" y="{y}" class="o">scanning</text>'
-                + "".join(
-                    f'<circle class="ld" style="animation-delay:{k * 0.15:.2f}s" cx="{x0 + 92 + k * 12}" cy="{y - 5}" r="3" fill="{PINK}"/>'
-                    for k in range(3)
-                )
-                + "</g>"
-            )
-        else:
-            klass = "e" if kind == "err" else "o"
-            body.append(f'<text class="{cls} {klass}" x="{x0}" y="{y}">{esc(text)}</text>')
-        y += LH if kind != "cmd" or i == 0 else LH
-        if kind == "out" and i + 1 < len(script) and script[i + 1][0] == "cmd":
-            y += 8
-        if kind == "load":
-            y += 0
+    body = f"""
+    <text x="20" y="26" class="f">drix.sys</text>
+    <text x="{W - 20}" y="26" class="f" text-anchor="end">tty1 · 80x24 · cz</text>
+    <line x1="20" x2="{W - 20}" y1="36" y2="36" stroke="{EDGE}"/>
 
-    H = y + 10
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
-  <style>
-    text {{ font-family: {MONO}; font-size: 15px; }}
-    .p {{ fill: {PINK}; font-weight: 700; }}
-    .c {{ fill: {WHITE}; }}
-    .o {{ fill: {GREY}; }}
-    .e {{ fill: {PINK}; }}
-    .bar {{ font-size: 12px; fill: {GREY}; letter-spacing: .5px; }}
-    .blink {{ opacity: .9; }}
-    .ld {{ animation: ld 0.9s ease-in-out infinite; }}
-    @keyframes ld {{ 0%,100% {{ opacity: .2; transform: translateY(0); }} 50% {{ opacity: 1; transform: translateY(-3px); }} }}
-    {" ".join(css)}
-    {REDUCED}
-  </style>
-  <rect width="{W}" height="{H}" rx="12" fill="{BG}"/>
-  <rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="12" fill="none" stroke="#fff" stroke-opacity=".08"/>
-  <circle cx="24" cy="22" r="5.5" fill="#ff5f57"/><circle cx="42" cy="22" r="5.5" fill="#febc2e"/><circle cx="60" cy="22" r="5.5" fill="#28c840"/>
-  <text x="{W / 2}" y="26" text-anchor="middle" class="bar">drix@home: ~</text>
-  <line x1="0" y1="42" x2="{W}" y2="42" stroke="#fff" stroke-opacity=".06"/>
-  {"".join(body)}
-</svg>'''
-    (OUT / "terminal.svg").write_text(svg)
+    <g class="ghost-p" fill="{PINK}" opacity="0"><g class="logo">{logo}</g></g>
+    <g class="ghost-c" fill="{CYAN}" opacity="0"><g class="logo">{logo}</g></g>
+    <g fill="{WHITE}" filter="url(#glow)"><g class="logo">{logo}</g>{dot}</g>
 
+    <text x="{ox}" y="{oy + 7 * cell + 36}" class="d">martin <tspan class="f">·</tspan> czech republic</text>
+    <text x="{ox}" y="{oy + 7 * cell + 58}" class="g">builds things for the web.</text>
 
-# ───────────────────────── section titles ─────────────────────────
-def title(slug, num, label):
-    """Transparent bg, colors readable on both GitHub light and dark."""
-    H = 54
-    lw = len(label) * 13.2
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
-  <style>
-    text {{ font-family: {MONO}; }}
-    .n {{ fill: {PINK}; font-size: 13px; font-weight: 700; letter-spacing: 1px; }}
-    .t {{ fill: {GREY}; font-size: 22px; font-weight: 700; }}
-    .u {{ animation: grow 1.4s cubic-bezier(.2,.8,.2,1) both, shimmer 5s ease-in-out 1.4s infinite; transform-origin: 0 0; }}
-    .s {{ animation: slide 3.5s cubic-bezier(.6,0,.4,1) 1.4s infinite; }}
-    @keyframes grow {{ from {{ transform: scaleX(0); }} to {{ transform: scaleX(1); }} }}
-    @keyframes shimmer {{ 0%,100% {{ opacity: 1; }} 50% {{ opacity: .55; }} }}
-    @keyframes slide {{ from {{ transform: translateX(-80px); }} to {{ transform: translateX({W}px); }} }}
-    {REDUCED}
-  </style>
-  <text x="0" y="30" class="n">{num}</text>
-  <text x="38" y="31" class="t">{esc(label)}</text>
-  <rect class="u" x="38" y="42" width="{lw:.0f}" height="3" rx="1.5" fill="{PINK}"/>
-  <line x1="{38 + lw + 14:.0f}" y1="43.5" x2="{W}" y2="43.5" stroke="{GREY}" stroke-opacity=".3"/>
-  <rect class="s" x="0" y="42.5" width="80" height="2" fill="{PINK}" opacity=".7"/>
-</svg>'''
-    (OUT / f"title-{slug}.svg").write_text(svg)
+    <line x1="{lx - 24}" x2="{lx - 24}" y1="52" y2="{H - 30}" stroke="{EDGE}"/>
+    {''.join(lines)}
 
-
-# ───────────────────────── stack ─────────────────────────
-def stack():
-    rows = [
-        ("daily", ["TypeScript", "Next.js", "Tailwind", "Node", "Postgres", "Cloudflare", "Vercel"]),
-        ("sometimes", ["Java", "Python", "MongoDB", "Git hooks I regret"]),
-    ]
-    CH, PADX, GAP, PH = 8.4, 16, 10, 34
-    out, y, k = [], 18, 0
-    for label, items in rows:
-        out.append(f'<text x="0" y="{y + 22}" class="lb">{label}</text>')
-        x = 110
-        for it in items:
-            w = len(it) * CH + PADX * 2 + 14
-            if x + w > W:
-                x, y = 110, y + PH + 12
-            d = 0.25 + k * 0.09
-            fl = 3.5 + (k % 4) * 0.6
-            out.append(
-                f'<g class="pop" style="animation-delay:{d:.2f}s"><g class="bob" style="animation-delay:{d + 0.7:.2f}s;animation-duration:{fl:.1f}s">'
-                f'<rect x="{x}" y="{y}" width="{w:.0f}" height="{PH}" rx="17" class="bx"/>'
-                f'<circle cx="{x + PADX + 2}" cy="{y + PH / 2}" r="3.5" class="dt" style="animation-delay:{k * 0.3:.1f}s"/>'
-                f'<text x="{x + PADX + 13}" y="{y + 22}" class="tx">{esc(it)}</text></g></g>'
-            )
-            x += w + GAP
-            k += 1
-        y += PH + 22
-    H = y - 4
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
-  <style>
-    text {{ font-family: {MONO}; }}
-    .lb {{ fill: {GREY}; font-size: 13px; letter-spacing: 1px; }}
-    .tx {{ fill: {GREY}; font-size: 14px; }}
-    .bx {{ fill: {PINK}; fill-opacity: .06; stroke: {PINK}; stroke-opacity: .45; }}
-    .dt {{ fill: {PINK}; animation: pulse 2.4s ease-in-out infinite; }}
-    .pop {{ animation: pop .7s cubic-bezier(.2,.9,.3,1.3) both; }}
-    .bob {{ animation: bob 3.5s ease-in-out infinite alternate; }}
-    @keyframes pop {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
-    @keyframes bob {{ from {{ transform: translateY(0); }} to {{ transform: translateY(-3px); }} }}
-    @keyframes pulse {{ 0%,100% {{ opacity: .35; }} 50% {{ opacity: 1; }} }}
-    {REDUCED}
-  </style>
-  {"".join(out)}
-</svg>'''
-    (OUT / "stack.svg").write_text(svg)
-
-
-# ───────────────────────── empty project slot ─────────────────────────
-def slot():
-    H = 120
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
-  <style>
-    text {{ font-family: {MONO}; }}
-    .b {{ fill: none; stroke: {GREY}; stroke-opacity: .5; stroke-dasharray: 6 6; animation: march 1.2s linear infinite; }}
-    .k {{ fill: {PINK}; font-size: 12px; letter-spacing: 1.5px; font-weight: 700; }}
-    .h {{ fill: {GREY}; font-size: 18px; font-weight: 700; }}
-    .s {{ fill: {GREY}; font-size: 13px; opacity: .8; }}
-    .bar {{ fill: {PINK}; animation: load 3.2s cubic-bezier(.6,0,.4,1) infinite; transform-origin: 28px 0; }}
-    .cur {{ animation: blink 1s steps(1) infinite; }}
-    @keyframes march {{ to {{ stroke-dashoffset: -24; }} }}
-    @keyframes load {{ 0% {{ transform: scaleX(0); }} 70% {{ transform: scaleX(1); opacity: 1; }} 100% {{ transform: scaleX(1); opacity: 0; }} }}
+    <g class="ln" style="animation-delay:{prompt_t:.2f}s">
+      <text x="{lx}" y="{ly + len(log) * lh + 14}"><tspan class="p bd">drix</tspan><tspan class="d">@sys</tspan><tspan class="w"> ~ $ </tspan><tspan class="w">htop</tspan></text>
+      <rect x="{lx + 21 * CW}" y="{ly + len(log) * lh + 2}" width="8" height="15" class="cur" fill="{GREEN}"/>
+    </g>
+    """
+    css = f"""
+    .logo rect {{ animation: land .45s steps(3) both; }}
+    .dot {{ fill: {PINK}; animation: land .3s steps(2) 1.4s both, pulse 2.4s ease-in-out 2s infinite; }}
+    .ghost-p {{ animation: gp 7s steps(1) 3s infinite; }}
+    .ghost-c {{ animation: gc 7s steps(1) 3s infinite; }}
+    .ln {{ animation: on .01s linear both; }}
+    .bl {{ animation: blink 1s steps(1) infinite; }}
+    .cur {{ animation: blink 1.06s steps(1) infinite; }}
+    @keyframes land {{ 0% {{ opacity: 0; fill: {GREEN}; }} 50% {{ opacity: 1; fill: {GREEN}; }} 100% {{ opacity: 1; }} }}
+    @keyframes on {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
     @keyframes blink {{ 50% {{ opacity: 0; }} }}
-    {REDUCED}
-  </style>
-  <rect class="b" x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12"/>
-  <text x="28" y="36" class="k">SLOT 01 · RESERVED</text>
-  <text x="28" y="64" class="h">something's compiling<tspan class="cur" fill="{PINK}">_</tspan></text>
-  <text x="28" y="88" class="s">public projects land here as they ship. most of my stuff is private, the good bits won't be.</text>
-  <rect x="28" y="100" width="{W - 56}" height="3" rx="1.5" fill="{GREY}" fill-opacity=".2"/>
-  <rect class="bar" x="28" y="100" width="{W - 56}" height="3" rx="1.5"/>
-</svg>'''
-    (OUT / "slot.svg").write_text(svg)
+    @keyframes pulse {{ 0%,100% {{ opacity: 1; }} 50% {{ opacity: .35; }} }}
+    @keyframes gp {{ 0%, 3% {{ opacity: 0; transform: none; }} 1% {{ opacity: .7; transform: translate(-4px, 1px); }} 2% {{ opacity: .5; transform: translate(3px, 0); }} }}
+    @keyframes gc {{ 0%, 3% {{ opacity: 0; transform: none; }} 1% {{ opacity: .7; transform: translate(4px, -1px); }} 2% {{ opacity: .5; transform: translate(-3px, 0); }} }}
+    """
+    return svg(W, H, body, css), logo_w
 
 
-# ───────────────────────── footer ─────────────────────────
-def footer():
-    H = 90
-    pts = 60
-    import math
-    def wave(phase, amp):
-        return " ".join(
-            f"{'M' if i == 0 else 'L'}{i * W / pts:.1f},{45 + amp * math.sin(i / pts * math.pi * 4 + phase):.1f}"
-            for i in range(pts + 1)
-        )
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
-  <style>
-    text {{ font-family: {MONO}; }}
-    .w1 {{ animation: sh 6s linear infinite; }}
-    .w2 {{ animation: sh 9s linear infinite reverse; }}
-    .sig {{ fill: {GREY}; font-size: 12px; letter-spacing: 3px; }}
-    .hb {{ animation: hb 1.6s ease-in-out infinite; transform-origin: {W / 2}px 45px; }}
-    @keyframes sh {{ from {{ transform: translateX(0); }} to {{ transform: translateX(-{W / 2}px); }} }}
-    @keyframes hb {{ 0%,100% {{ transform: scale(1); }} 15% {{ transform: scale(1.35); }} 30% {{ transform: scale(1); }} 45% {{ transform: scale(1.2); }} }}
-    {REDUCED}
-  </style>
-  <defs><mask id="m"><rect width="{W}" height="{H}" fill="#fff"/><rect x="{W / 2 - 150}" y="20" width="300" height="50" fill="#000"/></mask></defs>
-  <g mask="url(#m)"><g class="w1"><path d="{wave(0, 10)}" fill="none" stroke="{PINK}" stroke-opacity=".55" stroke-width="1.5"/>
-    <path d="{wave(0, 10)}" transform="translate({W},0)" fill="none" stroke="{PINK}" stroke-opacity=".55" stroke-width="1.5"/></g>
-  <g class="w2"><path d="{wave(1.5, 6)}" fill="none" stroke="{GREY}" stroke-opacity=".35"/>
-    <path d="{wave(1.5, 6)}" transform="translate({W},0)" fill="none" stroke="{GREY}" stroke-opacity=".35"/></g></g>
-  <circle class="hb" cx="{W / 2 - 122}" cy="45" r="4" fill="{PINK}"/>
-  <text x="{W / 2 + 8}" y="49.5" text-anchor="middle" class="sig">HAND-MADE · MOSTLY</text>
-</svg>'''
-    (OUT / "footer.svg").write_text(svg)
+# ───────────────────────── top: meters + summary ─────────────────────────
+def meter(x, y, label, pct, idx, width=34, color=GREEN):
+    rnd = random.Random(idx * 31 + 3)
+    lab_w = 11 * CW
+    bx = x + lab_w + CW            # after "label["
+    slot = CW * .62
+    n_full = width
+    bars = "".join(f'<rect x="{bx + k * slot:.1f}" y="{y - 11}" width="2" height="13"/>' for k in range(n_full))
+    full_w = n_full * slot
+    # jitter: clip width wanders around pct
+    frames = []
+    steps = 8
+    for s in range(steps + 1):
+        v = pct if s in (0, steps) else max(8, min(100, pct + rnd.uniform(-14, 9)))
+        frames.append(f"{s / steps * 100:.1f}% {{ transform: translateX({full_w * v / 100:.1f}px); }}")
+    dur = 3.2 + rnd.random() * 2.4
+    cls = f"mc{idx}"
+    # an eraser in panel colour slides over the bar: reliable in every SVG renderer
+    css = (f"@keyframes m{idx} {{ {' '.join(frames)} }}"
+           f" .{cls} {{ animation: grow{idx} 1s cubic-bezier(.2,.8,.2,1) {.2 + idx * .08:.2f}s both, "
+           f"m{idx} {dur:.2f}s steps(4) {1.3 + idx * .08:.2f}s infinite; }}"
+           f" @keyframes grow{idx} {{ from {{ transform: translateX(0); }} to {{ transform: translateX({full_w * pct / 100:.1f}px); }} }}")
+    out = (f'<text x="{x + lab_w}" y="{y}" class="c bd" text-anchor="end">{esc(label)}</text>'
+           f'<text x="{x + lab_w + 2}" y="{y}" class="w bd">[</text>'
+           f'<g fill="{color}">{bars}</g>'
+           f'<rect class="{cls}" x="{bx - 1}" y="{y - 12}" width="{full_w + 2:.1f}" height="15" fill="{PANEL}"/>'
+           f'<g fill="{FAINT}" opacity=".5">{bars}</g>'
+           f'<text x="{bx + full_w + 4}" y="{y}" class="d">{pct:>3}%</text>'
+           f'<text x="{bx + full_w + 4 + 5 * CW}" y="{y}" class="w bd">]</text>')
+    return out, css
 
 
-terminal()
-title("projects", "01", "stuff i've put out")
-title("stack", "02", "what i reach for")
-title("lately", "03", "lately")
-title("contact", "04", "find me")
-stack()
-slot()
-footer()
-print("built:", sorted(p.name for p in OUT.iterdir()))
+def top():
+    H = 150
+    y0, lh = 34, 22
+    left, right = 18, 430
+    parts, css = [], []
+    for i, (lab, pct) in enumerate(DAILY[:4]):
+        o, c = meter(left, y0 + i * lh, lab, pct, i)
+        parts.append(o); css.append(c)
+    for i, (lab, pct) in enumerate(DAILY[4:]):
+        o, c = meter(right, y0 + i * lh, lab, pct, 4 + i)
+        parts.append(o); css.append(c)
+    # nice'd row (low priority, blue)
+    o, c = meter(right, y0 + 3 * lh, "nice+19", 27, 9, color=BLUE)
+    parts.append(o); css.append(c)
+
+    sy = y0 + 4 * lh + 8
+    summary = (
+        f'<text x="{left + 11 * CW}" y="{sy}" class="c bd" text-anchor="end">Tasks:</text>'
+        f'<text x="{left + 12 * CW}" y="{sy}" class="w">{esc(TASKS)}<tspan class="d">; </tspan><tspan class="g bd">1 running</tspan></text>'
+        f'<text x="{right + 11 * CW}" y="{sy}" class="c bd" text-anchor="end">Uptime:</text>'
+        f'<text x="{right + 12 * CW}" y="{sy}" class="w">{esc(UPTIME)}<tspan class="d">, still shipping</tspan></text>'
+    )
+    return svg(W, H, "".join(parts) + summary, " ".join(css))
+
+
+# ───────────────────────── process table ─────────────────────────
+COLS = [  # header, x, anchor
+    ("PID", 58, "end"), ("USER", 70, "start"), ("PRI", 140, "end"), ("NI", 168, "end"),
+    ("S", 186, "start"), ("CPU%", 240, "end"), ("MEM%", 290, "end"), ("TIME+", 356, "end"),
+    ("Command", 372, "start"),
+]
+
+
+def proc_cells(pid, pri, ni, state, cpu, mem, tm, cmd, comment, y):
+    scls = {"R": "g bd", "S": "d", "D": "a bd"}[state]
+    cpucls = "r" if cpu > 80 else ("w" if cpu > 5 else "d")
+    vals = [(pid, "w"), ("drix", "w"), (pri, "d"), (ni, "b" if ni else "d"), (state, scls),
+            (f"{cpu:.1f}", cpucls), (f"{mem:.1f}", "d"), (tm, "d")]
+    out = "".join(f'<text x="{x}" y="{y}" class="{cls}" text-anchor="{a}">{esc(v)}</text>'
+                  for (v, cls), (_, x, a) in zip(vals, COLS))
+    room = int((W - COLS[-1][1] - 16) / CW) - len(cmd) - 4
+    if len(comment) > room:
+        comment = comment[:max(room - 1, 0)].rstrip() + "…"
+    out += (f'<text x="{COLS[-1][1]}" y="{y}"><tspan class="w bd">{esc(cmd)}</tspan>'
+            f'<tspan class="f">  # {esc(comment)}</tspan></text>')
+    return out
+
+
+def procs():
+    rh = 24
+    H = 34 + rh * len(JOBS) + 6
+    head = (f'<rect x="0" y="8" width="{W}" height="22" fill="{GREEN}"/>' +
+            "".join(f'<text x="{x}" y="24" fill="{BG}" class="bd" text-anchor="{a}">{h}</text>'
+                    for h, x, a in COLS))
+    rows = "".join(proc_cells(*j, y=34 + rh * (i + 1) - 6) for i, j in enumerate(JOBS))
+    # the selection bar walks down the rows
+    n = len(JOBS)
+    kf = " ".join(f"{k / n * 100:.1f}%, {((k + 1) / n * 100) - .1:.1f}% {{ transform: translateY({k * rh}px); }}"
+                  for k in range(n))
+    css = (f".sel {{ animation: walk {n * 2.2:.1f}s steps(1) 1s infinite; }} @keyframes walk {{ {kf} }}"
+           f"")
+    sel = f'<rect class="sel" x="0" y="{34 + 2}" width="{W}" height="{rh - 2}" fill="{CYAN}" fill-opacity=".14"/>'
+    return svg(W, H, head + sel + rows, css, rx=0)
+
+
+def proc_row(p, i):
+    H = 30
+    pid = 1000 + i + 1
+    cpu = 0.0 if p["state"] == "D" else 3.2
+    stack = f'[{p["stack"]}]' if p["stack"] else ""
+    y = 20
+    body = proc_cells(pid, 20, 0, p["state"], cpu, 0.0, "0:00", p["name"], p["desc"], y)
+    if stack:
+        body += f'<text x="{W - 16}" y="{y}" class="c" text-anchor="end">{esc(stack)}</text>'
+    if p["state"] == "D":
+        body = f'<g class="wait">{body}</g>'
+    css = f".wait {{ animation: breathe 2.6s ease-in-out infinite; }} @keyframes breathe {{ 50% {{ opacity: .45; }} }}"
+    return svg(W, H, f'<line x1="0" x2="{W}" y1="{H - .5}" y2="{H - .5}" stroke="{EDGE}"/>' + body, css, rx=0)
+
+
+# ───────────────────────── F-key bar (links) ─────────────────────────
+FKEYS = [("F1", "instagram"), ("F2", "discord"), ("F3", "mail"), ("F5", "star"), ("F10", "quit")]
+
+
+def fkey(key, label):
+    kw = len(key) * CW + 6
+    lw = (max(len(label), 6) + 1) * CW + 4
+    w, h = int(kw + lw), 24
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+  <style>text {{ font-family: {MONO}; font-size: 13px; }}</style>
+  <rect width="{w}" height="{h}" fill="{BG}"/>
+  <text x="3" y="17" fill="{WHITE}" font-weight="700">{key}</text>
+  <rect x="{kw:.1f}" width="{lw:.1f}" height="{h}" fill="{CYAN}"/>
+  <text x="{kw + 4:.1f}" y="17" fill="{BG}">{esc(label)}</text>
+</svg>
+"""
+
+
+def write(name, text):
+    (OUT / name).write_text(text)
+
+
+if __name__ == "__main__":
+    b, _ = boot()
+    write("boot.svg", b)
+    write("top.svg", top())
+    write("procs.svg", procs())
+    for i, p in enumerate(PROJECTS):
+        write(f"proc/{p['slug']}.svg", proc_row(p, i))
+    for k, lab in FKEYS:
+        write(f"fkey-{k.lower()}.svg", fkey(k, lab))
+    print("built:", ", ".join(sorted(str(p.relative_to(OUT)) for p in OUT.rglob("*.svg"))))
+    print("\nproject rows for README.md:")
+    for p in PROJECTS:
+        print(f'<a href="{p["url"]}"><img src="./assets/proc/{p["slug"]}.svg" width="100%" alt="{esc(p["name"])}: {esc(p["desc"])}" /></a>')
