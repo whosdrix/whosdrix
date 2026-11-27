@@ -1,8 +1,6 @@
-<img src="./assets/header.svg" width="100%" alt="drix." />
+<img src="./assets/header.svg" width="100%" alt="drix. terminal: whoami, martin (drix), czech republic. websites for clients, front to back. small tools when something annoys me." />
 
-martin, czech republic. i build websites for a living, mostly typescript, next.js and tailwind, with node, postgres and cloudflare behind them. i also write small tools when something annoys me.
-
-most of my work is private client stuff, so there isn't much to see here yet. that's changing.
+<img src="./assets/stack.svg" width="100%" alt="daily: typescript, next.js, tailwind, node, postgres, cloudflare, vercel. sometimes: java, python, mongodb." />
 
 <!-- public projects go here, one line each:
 - **[name](https://github.com/whosdrix/name)** · what it does · `stack`
