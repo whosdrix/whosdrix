@@ -1,4 +1,4 @@
-name: activity graph
+name: profile stats
 
 on:
   schedule:
@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - assets/_activity.py
+      - assets/_langs.py
       - .github/workflows/activity.yml
 
 permissions:
@@ -16,6 +17,8 @@ permissions:
 jobs:
   draw:
     runs-on: ubuntu-latest
+    env:
+      PROFILE_TOKEN: ${{ secrets.PROFILE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,9 +28,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 assets/_activity.py ${{ github.repository_owner }}
+      - name: draw assets/top.svg
+        if: env.PROFILE_TOKEN != ''
+        run: python3 assets/_langs.py ${{ github.repository_owner }}
       - name: commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add assets/activity.svg
-          if ! git diff --cached --quiet; then git commit -m "activity graph: sync" && git push; fi
+          git add assets/activity.svg assets/top.svg
+          if ! git diff --cached --quiet; then git commit -m "stats: sync" && git push; fi
