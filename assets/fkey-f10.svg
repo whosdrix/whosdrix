@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 24" width="88" height="24">
-  <style>text { font-family: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; }</style>
-  <rect width="88" height="24" fill="#050806"/>
-  <text x="3" y="17" fill="#e8fff0" font-weight="700">F10</text>
-  <rect x="29.4" width="58.6" height="24" fill="#3fd7e0"/>
-  <text x="33.4" y="17" fill="#050806">quit</text>
-</svg>
